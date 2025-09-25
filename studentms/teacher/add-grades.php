@@ -10,34 +10,75 @@ if (strlen($_SESSION['teachermsaid']) == 0) {
 
     // Handle form submission
     if (isset($_POST['submit'])) {
-        $studentid = $_POST['studentid'];
-        $subjectid = $_POST['subjectid'];
-        $classid = $_POST['classid'];
-        $gradetypeid = $_POST['gradetypeid'];
-        $score = $_POST['score'];
+        try {
+            $studentid = $_POST['studentid'];
+            $subjectid = $_POST['subjectid'];
+            $classid = $_POST['classid'];
+            $gradetypeid = $_POST['gradetypeid'];
+            $score = $_POST['score'];
 
-
-        // Validate score
-        if ($score < 0 || $score > 10) {
-            echo "<script>alert('Điểm phải từ 0 đến 10!');</script>";
-        } else {
-            $sql = "INSERT INTO tblgrade (StudentID, SubjectID, ClassID, GradeTypeID, Score, TeacherID) 
-                    VALUES (:studentid, :subjectid, :classid, :gradetypeid, :score, :teacherid)";
-            $query = $dbh->prepare($sql);
-            $query->bindParam(':studentid', $studentid, PDO::PARAM_INT);
-            $query->bindParam(':subjectid', $subjectid, PDO::PARAM_INT);
-            $query->bindParam(':classid', $classid, PDO::PARAM_INT);
-            $query->bindParam(':gradetypeid', $gradetypeid, PDO::PARAM_INT);
-            $query->bindParam(':score', $score, PDO::PARAM_STR);
-            $query->bindParam(':teacherid', $teacherid, PDO::PARAM_INT);
-
-
-            if ($query->execute()) {
-                echo "<script>alert('Đã nhập điểm thành công!');</script>";
-                echo "<script>window.location.href='manage-grades.php'</script>";
+            // Validate input
+            if (empty($studentid) || empty($subjectid) || empty($classid) || empty($gradetypeid) || empty($score)) {
+                echo "<script>alert('Vui lòng điền đầy đủ thông tin!');</script>";
+            } elseif ($score < 0 || $score > 10) {
+                echo "<script>alert('Điểm phải từ 0 đến 10!');</script>";
             } else {
-                echo "<script>alert('Có lỗi xảy ra!');</script>";
+                // Check for duplicate grade entry
+                $check_sql = "SELECT ID FROM tblgrade WHERE StudentID = :studentid AND SubjectID = :subjectid 
+                             AND GradeTypeID = :gradetypeid AND TeacherID = :teacherid";
+                $check_query = $dbh->prepare($check_sql);
+                $check_query->bindParam(':studentid', $studentid, PDO::PARAM_INT);
+                $check_query->bindParam(':subjectid', $subjectid, PDO::PARAM_INT);
+                $check_query->bindParam(':gradetypeid', $gradetypeid, PDO::PARAM_INT);
+                $check_query->bindParam(':teacherid', $teacherid, PDO::PARAM_INT);
+                $check_query->execute();
+
+                if ($check_query->rowCount() > 0) {
+                    echo "<script>alert('Học sinh này đã có điểm cho loại điểm này trong môn học này rồi! Vui lòng chỉnh sửa điểm cũ thay vì tạo mới.');</script>";
+                } else {
+                    // Verify teacher has permission to grade this student in this subject
+                    $permission_sql = "SELECT ts.ID FROM tblteachersubject ts 
+                                      JOIN tblteacherclass tc ON tc.TeacherID = ts.TeacherID
+                                      JOIN tblstudent s ON s.StudentClass = tc.ClassID
+                                      WHERE ts.TeacherID = :teacherid AND ts.SubjectID = :subjectid 
+                                      AND s.ID = :studentid AND tc.ClassID = :classid";
+                    $permission_query = $dbh->prepare($permission_sql);
+                    $permission_query->bindParam(':teacherid', $teacherid, PDO::PARAM_INT);
+                    $permission_query->bindParam(':subjectid', $subjectid, PDO::PARAM_INT);
+                    $permission_query->bindParam(':studentid', $studentid, PDO::PARAM_INT);
+                    $permission_query->bindParam(':classid', $classid, PDO::PARAM_INT);
+                    $permission_query->execute();
+
+                    if ($permission_query->rowCount() == 0) {
+                        echo "<script>alert('Bạn không có quyền nhập điểm cho học sinh này trong môn học này!');</script>";
+                    } else {
+                        $sql = "INSERT INTO tblgrade (StudentID, SubjectID, ClassID, GradeTypeID, Score, TeacherID, ExamDate, Remarks) 
+                                VALUES (:studentid, :subjectid, :classid, :gradetypeid, :score, :teacherid, :examdate, :remarks)";
+                        $query = $dbh->prepare($sql);
+                        $query->bindParam(':studentid', $studentid, PDO::PARAM_INT);
+                        $query->bindParam(':subjectid', $subjectid, PDO::PARAM_INT);
+                        $query->bindParam(':classid', $classid, PDO::PARAM_INT);
+                        $query->bindParam(':gradetypeid', $gradetypeid, PDO::PARAM_INT);
+                        $query->bindParam(':score', $score, PDO::PARAM_STR);
+                        $query->bindParam(':teacherid', $teacherid, PDO::PARAM_INT);
+
+                        $examdate = $_POST['examdate'] ?: date('Y-m-d');
+                        $remarks = $_POST['remarks'] ?: '';
+                        $query->bindParam(':examdate', $examdate, PDO::PARAM_STR);
+                        $query->bindParam(':remarks', $remarks, PDO::PARAM_STR);
+
+                        if ($query->execute()) {
+                            echo "<script>alert('Đã nhập điểm thành công!');</script>";
+                            echo "<script>window.location.href='manage-grades.php'</script>";
+                        } else {
+                            $errorInfo = $query->errorInfo();
+                            echo "<script>alert('Lỗi SQL: " . $errorInfo[2] . "');</script>";
+                        }
+                    }
+                }
             }
+        } catch (Exception $e) {
+            echo "<script>alert('Lỗi hệ thống: " . $e->getMessage() . "');</script>";
         }
     }
 ?>
@@ -143,10 +184,6 @@ if (strlen($_SESSION['teachermsaid']) == 0) {
                                                 <input type="number" class="form-control" id="score" name="score"
                                                     min="0" max="10" step="0.1" placeholder="Nhập điểm" required>
                                             </div>
-
-
-
-
 
                                             <button type="submit" name="submit" class="btn btn-primary mr-2">Thêm Điểm</button>
                                             <button type="reset" class="btn btn-light">Reset</button>

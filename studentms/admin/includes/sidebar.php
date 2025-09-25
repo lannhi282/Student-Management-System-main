@@ -59,6 +59,7 @@
           <li class="nav-item"> <a class="nav-link" href="add-teacher.php">Add Teacher</a></li>
           <li class="nav-item"> <a class="nav-link" href="manage-teachers.php">Manage Teachers</a></li>
           <li class="nav-item"> <a class="nav-link" href="assign-teacher-class.php">Assign Classes</a></li>
+          <li class="nav-item"> <a class="nav-link" href="assign-teacher-subject.php">Assign Subjects</a></li>
         </ul>
       </div>
     </li>

@@ -8,24 +8,30 @@ $error = ""; // biến để hiển thị thông báo lỗi
 if (isset($_POST['login'])) {
   $stuid = $_POST['stuid'];
   $password = md5($_POST['password']);
-  $sql = "SELECT StuID,ID,StudentClass FROM tblstudent WHERE (UserName=:stuid OR StuID=:stuid) and Password=:password";
+
+  $sql = "SELECT ID, StuID, StudentClass 
+            FROM tblstudent 
+            WHERE (UserName = :stuid OR StuID = :stuid) 
+              AND Password = :password 
+            LIMIT 1";
   $query = $dbh->prepare($sql);
   $query->bindParam(':stuid', $stuid, PDO::PARAM_STR);
   $query->bindParam(':password', $password, PDO::PARAM_STR);
   $query->execute();
-  $results = $query->fetchAll(PDO::FETCH_OBJ);
+  $result = $query->fetch(PDO::FETCH_OBJ);
 
-  if ($query->rowCount() > 0) {
-    foreach ($results as $result) {
-      $_SESSION['sturecmsstuid'] = $result->StuID;
-      $_SESSION['sturecmsuid'] = $result->ID;
-      $_SESSION['stuclass'] = $result->StudentClass;
-    }
+  if ($result) {
+    // 🔑 Chỉ lưu ID vào session để đồng bộ với các trang khác
+    $_SESSION['sturecmsstuid'] = $result->StuID;
+    $_SESSION['sturecmsuid'] = $result->ID;
+    $_SESSION['stuclass'] = $result->StudentClass;
 
+    // ✅ Remember me (lưu thông tin đăng nhập vào cookie)
     if (!empty($_POST["remember"])) {
-      setcookie("user_login", $_POST["stuid"], time() + (10 * 365 * 24 * 60 * 60));
+      setcookie("user_login", $stuid, time() + (10 * 365 * 24 * 60 * 60));
       setcookie("userpassword", $_POST["password"], time() + (10 * 365 * 24 * 60 * 60));
     } else {
+      // Xóa cookie nếu trước đó có lưu
       if (isset($_COOKIE["user_login"])) {
         setcookie("user_login", "", time() - 3600);
         if (isset($_COOKIE["userpassword"])) {
@@ -33,9 +39,8 @@ if (isset($_POST['login'])) {
         }
       }
     }
-    $_SESSION['login'] = $_POST['stuid'];
 
-    // ✅ Redirect an toàn
+    $_SESSION['login'] = $stuid; // lưu thông tin đăng nhập để kiểm tra trạng thái
     header("Location: dashboard.php");
     exit();
   } else {
